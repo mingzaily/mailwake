@@ -110,6 +110,36 @@
           "account_id": "example-account",
           "folder": "INBOX",
           "uid_validity": 42,
+          "uid": 8990,
+          "signature": "mock-message-signature"
+        },
+        "sender": "alerts@example.test",
+        "sender_name": "Example alerts",
+        "subject": "A sample message",
+        "received_at": "2026-11-04T09:00:00Z",
+        "is_read": false
+      }
+    ],
+    "complete": true
+  },
+  "messages_recipients": {
+    "core_id": "example-core",
+    "mailbox_id": "example-mailbox",
+    "account_id": "example-account",
+    "folder": "INBOX",
+    "subscription_revision": 3,
+    "window_start": "2026-10-06T12:00:00Z",
+    "window_end": "2026-11-05T12:00:00Z",
+    "uid_validity": 42,
+    "snapshot_max_uid": 9000,
+    "items": [
+      {
+        "message_ref": {
+          "core_id": "example-core",
+          "mailbox_id": "example-mailbox",
+          "account_id": "example-account",
+          "folder": "INBOX",
+          "uid_validity": 42,
           "uid": 8995,
           "signature": "mock-message-signature"
         },
@@ -121,7 +151,7 @@
         ],
         "subject": "A message sent to an alias",
         "received_at": "2026-11-04T10:00:00Z",
-        "is_read": true
+        "is_read": false
       },
       {
         "message_ref": {

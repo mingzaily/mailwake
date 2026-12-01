@@ -4,7 +4,7 @@
 
 This version 1 contract adds direct App-to-Core reads. All endpoints require a current device-bound `mwac_` bearer credential and return `Cache-Control: no-store`. Platform and Relay do not participate. Times are UTC RFC3339 strings and may include fractional seconds. Identifiers, folder paths and cursors are case-sensitive opaque values.
 
-[Synthetic consumer fixtures](fixtures/app-mail-v1.json) cover capability permission, the catalog, an empty continuing page, a completed message page with and without optional recipients, all five health states and stable HTTP errors. Each named entry is an independent mock response. Their signatures and cursors are placeholders for client tests; a real Core issues and validates its own signed values.
+[Synthetic consumer fixtures](fixtures/app-mail-v1.json) cover capability permission, the catalog, an empty continuing page, a completed message page, a completed page whose first item carries optional `recipients` and whose second omits it (`messages_recipients`), all five health states and stable HTTP errors. Each named entry is an independent mock response. Their signatures and cursors are placeholders for client tests; a real Core issues and validates its own signed values.
 
 ## Authorization and discovery
 
