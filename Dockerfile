@@ -8,7 +8,7 @@ COPY internal/i18n/languages.json /src/internal/i18n/languages.json
 COPY internal/httpapi/testdata/ /src/internal/httpapi/testdata/
 RUN npm run build
 
-FROM golang:1.25.14-alpine AS build
+FROM golang:1.27.4-alpine AS build
 ARG VERSION=devel
 ARG REVISION
 WORKDIR /src
