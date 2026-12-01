@@ -22,6 +22,7 @@ type HistoryScan struct {
 type HistoryMessage struct {
 	Location                    Location
 	Sender, SenderName, Subject string
+	Recipients                  []string
 	ReceivedAt                  time.Time
 	IsRead                      bool
 }

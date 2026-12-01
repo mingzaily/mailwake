@@ -110,6 +110,26 @@
           "account_id": "example-account",
           "folder": "INBOX",
           "uid_validity": 42,
+          "uid": 8995,
+          "signature": "mock-message-signature"
+        },
+        "sender": "billing@example.test",
+        "sender_name": "Example billing",
+        "recipients": [
+          "alias@example.test",
+          "team@example.test"
+        ],
+        "subject": "A message sent to an alias",
+        "received_at": "2026-11-04T10:00:00Z",
+        "is_read": true
+      },
+      {
+        "message_ref": {
+          "core_id": "example-core",
+          "mailbox_id": "example-mailbox",
+          "account_id": "example-account",
+          "folder": "INBOX",
+          "uid_validity": 42,
           "uid": 8990,
           "signature": "mock-message-signature"
         },

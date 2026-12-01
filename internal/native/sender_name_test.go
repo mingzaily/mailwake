@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,9 +18,14 @@ import (
 	"golang.org/x/crypto/hkdf"
 )
 
-func TestSenderNameSurvivesPersistenceAndEncryptedDelivery(t *testing.T) {
+func TestSenderNameAndRecipientsSurvivePersistenceAndEncryptedDelivery(t *testing.T) {
 	for _, name := range []string{"Alice", "", "通知中心"} {
 		t.Run(name, func(t *testing.T) {
+			// Named cases also carry recipients; the unnamed case verifies both optional fields are omitted.
+			var recipients []string
+			if name != "" {
+				recipients = []string{"alias@example.org", "team@example.org"}
+			}
 			v := vector(t)
 			type mailRequest struct {
 				PairingID string   `json:"pairing_id"`
@@ -48,12 +54,12 @@ func TestSenderNameSurvivesPersistenceAndEncryptedDelivery(t *testing.T) {
 				t.Fatal(err)
 			}
 			expiry := time.Now().Add(5 * time.Minute)
-			notification := event.Notification{ID: "sender-event", MailboxID: "mailbox", Account: "Work", Folder: "Clients", Sender: "sender@example.org", SenderName: name, Subject: "Hello", ReceivedAt: time.Now(), Code: "482913", CodeExpiresAt: &expiry}
+			notification := event.Notification{ID: "sender-event", MailboxID: "mailbox", Account: "Work", Folder: "Clients", Sender: "sender@example.org", SenderName: name, Recipients: recipients, Subject: "Hello", ReceivedAt: time.Now(), Code: "482913", CodeExpiresAt: &expiry}
 			if err := store.Commit(t.Context(), "account", "Clients", "", "next", []event.Notification{notification}); err != nil {
 				t.Fatal(err)
 			}
 			task, err := store.Due(t.Context(), time.Now().Add(time.Second))
-			if err != nil || task == nil || task.Event.SenderName != name || task.Event.Sender != notification.Sender {
+			if err != nil || task == nil || task.Event.SenderName != name || task.Event.Sender != notification.Sender || !slices.Equal(task.Event.Recipients, recipients) {
 				t.Fatalf("persisted sender: %+v %v", task, err)
 			}
 			if err := service.ForPairing(pairing).Send(t.Context(), task.Event); err != nil {
@@ -72,7 +78,7 @@ func TestSenderNameSurvivesPersistenceAndEncryptedDelivery(t *testing.T) {
 			if err := json.Unmarshal(raw, &delivered); err != nil {
 				t.Fatal(err)
 			}
-			if delivered.Sender != notification.Sender || delivered.SenderName != name {
+			if delivered.Sender != notification.Sender || delivered.SenderName != name || !slices.Equal(delivered.Recipients, recipients) {
 				t.Fatalf("decrypted sender: %+v", delivered)
 			}
 			if delivered.CodeExpiresAt == nil || !delivered.CodeExpiresAt.Equal(expiry) {
@@ -84,6 +90,9 @@ func TestSenderNameSurvivesPersistenceAndEncryptedDelivery(t *testing.T) {
 			}
 			if _, present := fields["sender_name"]; present != (name != "") {
 				t.Fatal("optional name presence differs")
+			}
+			if _, present := fields["recipients"]; present != (recipients != nil) {
+				t.Fatal("optional recipients presence differs")
 			}
 			notification.Code = "482913"
 			devices, err := store.NativeDevices(t.Context())
@@ -103,7 +112,7 @@ func TestSenderNameSurvivesPersistenceAndEncryptedDelivery(t *testing.T) {
 			if err := json.Unmarshal(decryptNotification(t, v, pairing, hash(rawContext), request.Envelope), &activity); err != nil {
 				t.Fatal(err)
 			}
-			if activity.Notification.SenderName != name || activity.Notification.Sender != notification.Sender {
+			if activity.Notification.SenderName != name || activity.Notification.Sender != notification.Sender || !slices.Equal(activity.Notification.Recipients, recipients) {
 				t.Fatal("activity sender differs")
 			}
 			if request.ExpiresAt != expiry.Unix() || activity.ExpiresAt != expiry.Unix() || activity.Notification.CodeExpiresAt == nil || !activity.Notification.CodeExpiresAt.Equal(expiry) {
@@ -164,7 +173,7 @@ func decryptNotification(t *testing.T, v testVector, pairing, eventID string, en
 }
 
 // Keep the persistence boundary explicit: an event is loaded from SQLite after reopening.
-func TestSenderNameSurvivesOutboxRestart(t *testing.T) {
+func TestSenderNameAndRecipientsSurviveOutboxRestart(t *testing.T) {
 	dir := t.TempDir()
 	ctx := t.Context()
 	store, err := storage.Open(ctx, dir)
@@ -174,7 +183,7 @@ func TestSenderNameSurvivesOutboxRestart(t *testing.T) {
 	if err := store.SaveDelivery(ctx, []byte("synthetic"), "subject", "webhook", false, 0); err != nil {
 		t.Fatal(err)
 	}
-	n := event.Notification{ID: "persisted", Sender: "sender@example.org", SenderName: "通知中心", ReceivedAt: time.Now()}
+	n := event.Notification{ID: "persisted", Sender: "sender@example.org", SenderName: "通知中心", Recipients: []string{"alias@example.org"}, ReceivedAt: time.Now()}
 	if err := store.Enqueue(ctx, n); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +196,7 @@ func TestSenderNameSurvivesOutboxRestart(t *testing.T) {
 	}
 	defer store.Close()
 	task, err := store.Due(ctx, time.Now().Add(time.Second))
-	if err != nil || task == nil || task.Event.SenderName != n.SenderName || task.Event.Sender != n.Sender {
+	if err != nil || task == nil || task.Event.SenderName != n.SenderName || task.Event.Sender != n.Sender || !slices.Equal(task.Event.Recipients, n.Recipients) {
 		t.Fatalf("reopened: %+v %v", task, err)
 	}
 }

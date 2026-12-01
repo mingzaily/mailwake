@@ -26,6 +26,7 @@ type Message struct {
 	Key           string
 	SenderName    string
 	Sender        string
+	Recipients    []string
 	Subject       string
 	Code          string
 	CodeExpiresAt *time.Time

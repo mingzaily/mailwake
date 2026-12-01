@@ -25,6 +25,7 @@ type plaintext struct {
 	Folder        string                         `json:"folder"`
 	Sender        string                         `json:"sender"`
 	SenderName    string                         `json:"sender_name,omitempty"`
+	Recipients    []string                       `json:"recipients,omitempty"`
 	Subject       string                         `json:"subject"`
 	Code          string                         `json:"code,omitempty"`
 	CodeExpiresAt *time.Time                     `json:"code_expires_at,omitempty"`
@@ -43,19 +44,37 @@ func newPlaintext(n event.Notification, reference *coreidentity.MessageReference
 	return plaintext{
 		V: 1, MessageRef: reference,
 		MailboxID: n.MailboxID, Account: n.Account, Folder: n.Folder,
-		Sender: n.Sender, SenderName: n.SenderName,
+		Sender: n.Sender, SenderName: n.SenderName, Recipients: n.Recipients,
 		Subject: n.Subject, Code: n.Code, CodeExpiresAt: n.CodeExpiresAt,
 		ReceivedAt: n.ReceivedAt.UTC().Format(time.RFC3339Nano),
 	}
 }
 
+// maxPlaintextBytes is the encrypted envelope's plaintext limit.
+const maxPlaintextBytes = 2032
+
+// fitPlaintext reduces optional display fields in a fixed order until the
+// encoding fits: recipients from the end down to the first, subject, then
+// sender_name, then the first recipient. Fixed fields stay complete.
 func fitPlaintext(p *plaintext, encode func() ([]byte, error)) ([]byte, error) {
 	b, err := encode()
 	if err != nil {
 		return nil, err
 	}
+	dropRecipients := func(keep int) error {
+		for len(b) > maxPlaintextBytes && len(p.Recipients) > keep {
+			p.Recipients = p.Recipients[:len(p.Recipients)-1]
+			if b, err = encode(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := dropRecipients(1); err != nil {
+		return nil, err
+	}
 	for _, field := range []*string{&p.Subject, &p.SenderName} {
-		if len(b) <= 2032 {
+		if len(b) <= maxPlaintextBytes {
 			break
 		}
 		// Binary search over Unicode characters preserves valid UTF-8 and counts JSON escaping.
@@ -65,7 +84,7 @@ func fitPlaintext(p *plaintext, encode func() ([]byte, error)) ([]byte, error) {
 			mid := (lo + hi + 1) / 2
 			*field = string(runes[:mid])
 			candidate, _ := encode()
-			if len(candidate) <= 2032 {
+			if len(candidate) <= maxPlaintextBytes {
 				lo = mid
 			} else {
 				hi = mid - 1
@@ -77,7 +96,10 @@ func fitPlaintext(p *plaintext, encode func() ([]byte, error)) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if len(b) > 2032 || !utf8.Valid(b) {
+	if err := dropRecipients(0); err != nil {
+		return nil, err
+	}
+	if len(b) > maxPlaintextBytes || !utf8.Valid(b) {
 		return nil, &delivery.Failure{Code: "native_payload_too_large"}
 	}
 	return b, nil

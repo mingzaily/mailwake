@@ -4,7 +4,7 @@
 
 This version 1 contract adds direct App-to-Core reads. All endpoints require a current device-bound `mwac_` bearer credential and return `Cache-Control: no-store`. Platform and Relay do not participate. Times are UTC RFC3339 strings and may include fractional seconds. Identifiers, folder paths and cursors are case-sensitive opaque values.
 
-[Synthetic consumer fixtures](fixtures/app-mail-v1.json) cover capability permission, the catalog, an empty continuing page, a completed message page, all five health states and stable HTTP errors. Each named entry is an independent mock response. Their signatures and cursors are placeholders for client tests; a real Core issues and validates its own signed values.
+[Synthetic consumer fixtures](fixtures/app-mail-v1.json) cover capability permission, the catalog, an empty continuing page, a completed message page with and without optional recipients, all five health states and stable HTTP errors. Each named entry is an independent mock response. Their signatures and cursors are placeholders for client tests; a real Core issues and validates its own signed values.
 
 ## Authorization and discovery
 
@@ -87,6 +87,7 @@ Subsequent requests send the same three resource fields plus `cursor`. `limit` m
     },
     "sender": "alerts@example.test",
     "sender_name": "Example alerts",
+    "recipients": ["alias@example.test"],
     "subject": "A sample message",
     "received_at": "2026-11-04T09:00:00Z",
     "is_read": false
@@ -102,7 +103,7 @@ Pages scan descending finite UID ranges, at most 4096 UID positions per request.
 
 Items arrive in descending UID order. Clients sort their collected set by `received_at` and then stable message identity and preserve their scroll anchor as later pages arrive. Identity is `(core_id, mailbox_id, account_id, folder, uid_validity, uid)` regardless of signature or notification event ID. History and pushes merge by that identity. Pass `message_ref` unchanged to the existing content and read-action endpoints.
 
-`sender` and `subject` are always strings and may be empty. `sender_name` is optional. MIME names and subjects use the existing decoder; sender names drop one pair of surrounding quotes. Output removes control and bidirectional formatting characters and caps sender addresses/names at 512 UTF-8 bytes and subjects at 1024 bytes. `is_read` reflects the fetched `\Seen` flag. Version 1 omits the optional `preview` field and performs no body reads. Clients accept an absent preview.
+`sender` and `subject` are always strings and may be empty. `sender_name` is optional. `recipients` is an optional array of plain To-then-Cc addresses, deduplicated and capped at five under the [native recipient rules](native-push.md#sender-and-recipient-fields-for-clients); it is omitted when empty. MIME names and subjects use the existing decoder; sender names drop one pair of surrounding quotes. Output removes control and bidirectional formatting characters and caps sender addresses/names at 512 UTF-8 bytes and subjects at 1024 bytes. `is_read` reflects the fetched `\Seen` flag. Version 1 omits the optional `preview` field and performs no body reads. Clients accept an absent preview.
 
 A page has a 20-second total deadline, a 2 MiB provider-response budget, at most 100 items and a 256 KiB encoded JSON response budget. The response budget can shorten a successful page and its cursor resumes before the first omitted candidate. Metadata exceeding the provider-response budget fails with `413 sync_page_too_large`. A lower page limit can reduce metadata transfer. EXAMINE and metadata FETCH preserve flags. Each mailbox reuses one independent read-only connection across pages, folders and devices. Each page issues EXAMINE to obtain the current UIDVALIDITY and has a fresh response budget. Core probes a reused connection with NOOP for up to four seconds before EXAMINE. A failed probe or a transport loss can restart the uncommitted page once, within the same deadline and remaining byte budget. The session uses the mailbox's existing connection budget and shared Outlook token provider. A second request while a page holds the mailbox history lease fails promptly with `503 message_unavailable`, cause `busy`, and `Retry-After: 1`. An idle history connection expires after 45 seconds and yields its lease when a watcher or another operation needs the capacity.
 

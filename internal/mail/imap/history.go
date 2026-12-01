@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	protocol "github.com/emersion/go-imap/v2"
@@ -161,6 +160,7 @@ func (x *historyConnection) ReadHistory(ctx context.Context, folder string, scan
 			item.Sender = historyText(v.Envelope.From[0].Addr(), 512)
 			item.SenderName = historyText(mail.DisplayName(v.Envelope.From[0].Name), 512)
 		}
+		item.Recipients = recipients(v.Envelope)
 		result.Messages = append(result.Messages, item)
 	}
 	return result, nil
@@ -201,7 +201,7 @@ func (s *session) historySearch(ctx context.Context, criteria *protocol.SearchCr
 func historyText(value string, limit int) string {
 	var out strings.Builder
 	for _, r := range value {
-		if unicode.IsControl(r) || r == 0x061c || r == 0x200e || r == 0x200f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
+		if mail.HiddenFormatting(r) {
 			continue
 		}
 		if out.Len()+utf8.RuneLen(r) > limit {

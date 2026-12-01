@@ -415,6 +415,7 @@ func (s *session) Poll(ctx context.Context, checkpoint string, detectCodes bool)
 			msg.Sender = item.Envelope.From[0].Addr()
 			msg.SenderName = mail.DisplayName(item.Envelope.From[0].Name)
 		}
+		msg.Recipients = recipients(item.Envelope)
 		if detectCodes {
 			raw := item.FindBodySection(section)
 			if int64(len(raw)) == item.RFC822Size && item.RFC822Size <= maxCodeMessageBytes {
@@ -531,4 +532,16 @@ func folderRole(name string, attrs []protocol.MailboxAttr) string {
 		}
 	}
 	return ""
+}
+
+// recipients lists the To addresses, then the Cc addresses. Group markers have
+// no address and are skipped with other invalid entries.
+func recipients(envelope *protocol.Envelope) []string {
+	addresses := make([]string, 0, len(envelope.To)+len(envelope.Cc))
+	for _, list := range [][]protocol.Address{envelope.To, envelope.Cc} {
+		for i := range list {
+			addresses = append(addresses, list[i].Addr())
+		}
+	}
+	return mail.Recipients(addresses)
 }

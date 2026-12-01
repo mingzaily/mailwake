@@ -143,9 +143,11 @@ func (d *Dispatcher) deliverOne(ctx context.Context, now time.Time) (bool, error
 		task.Event.Sender = ""
 		task.Event.Subject = ""
 	}
+	// Codes, locations and recipients are Native-only fields; third-party schemas omit them.
 	if channel != "native" {
 		task.Event.Code = ""
 		task.Event.Location = nil
+		task.Event.Recipients = nil
 	}
 	started := time.Now()
 	err = sender.Send(sendCtx, task.Event)

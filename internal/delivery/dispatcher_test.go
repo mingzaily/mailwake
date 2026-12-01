@@ -205,7 +205,7 @@ type channelEventSender struct {
 
 func (s channelEventSender) Channel() string { return s.channel }
 
-func TestDispatcherKeepsVerificationCodeOnlyForNative(t *testing.T) {
+func TestDispatcherKeepsVerificationCodeAndRecipientsOnlyForNative(t *testing.T) {
 	for _, channel := range []string{"bark", "pushover", "webhook", "native"} {
 		for _, preview := range []bool{false, true} {
 			t.Run(channel+map[bool]string{false: "/off", true: "/subject"}[preview], func(t *testing.T) {
@@ -219,7 +219,7 @@ func TestDispatcherKeepsVerificationCodeOnlyForNative(t *testing.T) {
 					t.Fatal(err)
 				}
 
-				n := event.Notification{ID: "code-event", Code: "482913", Sender: "sender@example.org", Subject: "Sign in"}
+				n := event.Notification{ID: "code-event", Code: "482913", Sender: "sender@example.org", Recipients: []string{"alias@example.org"}, Subject: "Sign in"}
 				if err := store.Enqueue(t.Context(), n); err != nil {
 					t.Fatal(err)
 				}
@@ -235,6 +235,9 @@ func TestDispatcherKeepsVerificationCodeOnlyForNative(t *testing.T) {
 					wantCode = n.Code
 				} else if !preview {
 					wantSubject, wantSender = "", ""
+				}
+				if (len(sent.Recipients) == 1) != (channel == "native") {
+					t.Fatalf("recipients for %s: %q", channel, sent.Recipients)
 				}
 				if sent.Code != wantCode || sent.Subject != wantSubject || sent.Sender != wantSender || sent.ID != n.ID {
 					t.Fatalf("unexpected event: %+v", sent)

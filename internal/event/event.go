@@ -18,6 +18,7 @@ type Notification struct {
 	Folder        string         `json:"folder"`
 	Sender        string         `json:"sender"`
 	SenderName    string         `json:"sender_name,omitempty"`
+	Recipients    []string       `json:"recipients,omitempty"`
 	Subject       string         `json:"subject"`
 	Code          string         `json:"code,omitempty"`
 	CodeExpiresAt *time.Time     `json:"code_expires_at,omitempty"`

@@ -65,7 +65,7 @@ func encrypt(audience, pairingID, eventID, key string, plain []byte) (Envelope, 
 	return encryptWith(audience, pairingID, eventID, key, plain, ephemeral, salt, nonce)
 }
 func encryptWith(audience, pairingID, eventID, key string, plain []byte, ephemeral *ecdh.PrivateKey, salt, nonce []byte) (Envelope, error) {
-	if len(plain) == 0 || len(plain) > 2032 {
+	if len(plain) == 0 || len(plain) > maxPlaintextBytes {
 		return Envelope{}, fault.New("native_payload_too_large")
 	}
 	pub, err := coreidentity.PublicKey(key)

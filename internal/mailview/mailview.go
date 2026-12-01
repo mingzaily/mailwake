@@ -73,6 +73,7 @@ type Message struct {
 	Reference  *coreidentity.MessageReference `json:"message_ref"`
 	Sender     string                         `json:"sender"`
 	SenderName string                         `json:"sender_name,omitempty"`
+	Recipients []string                       `json:"recipients,omitempty"`
 	Subject    string                         `json:"subject"`
 	ReceivedAt time.Time                      `json:"received_at"`
 	IsRead     bool                           `json:"is_read"`

@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -62,7 +63,7 @@ func TestMailHistoryPreservesWindowReferencesAndMonitoringProgress(t *testing.T)
 		if scan.Start != initial.Start || scan.End != initial.End || scan.Validity != 42 || scan.MaxUID != 9000 || scan.NextUID != 4904 {
 			t.Fatalf("round changed: %+v", scan)
 		}
-		return mail.HistoryBatch{Validity: 42, MaxUID: 9000, Messages: []mail.HistoryMessage{{Location: mail.Location{UIDValidity: 42, UID: 7}, Sender: "alerts@example.test", Subject: "Synthetic message", ReceivedAt: scan.End.Add(-time.Hour), IsRead: true}}}, nil
+		return mail.HistoryBatch{Validity: 42, MaxUID: 9000, Messages: []mail.HistoryMessage{{Location: mail.Location{UIDValidity: 42, UID: 7}, Sender: "alerts@example.test", Recipients: []string{"alias@example.test", "team@example.test"}, Subject: "Synthetic message", ReceivedAt: scan.End.Add(-time.Hour), IsRead: true}}}, nil
 	}}
 	m, store, _ := managerFixture(t, func(settings.Mailbox) mail.Source { return source })
 	id, _ := addMailbox(t, m, "imap.history.test", 3)
@@ -86,6 +87,11 @@ func TestMailHistoryPreservesWindowReferencesAndMonitoringProgress(t *testing.T)
 	}
 	if ref.MailboxID != id || ref.AccountID != input.AccountID || ref.Folder != "INBOX" || ref.UID != 7 || ref.UIDValidity != 42 || !second.Items[0].IsRead {
 		t.Fatalf("reference/metadata: %+v", second.Items[0])
+	}
+	var item map[string]any
+	raw, _ := json.Marshal(second.Items[0])
+	if err := json.Unmarshal(raw, &item); err != nil || fmt.Sprint(item["recipients"]) != "[alias@example.test team@example.test]" {
+		t.Fatalf("recipients: %s %v", raw, err)
 	}
 	after, _ := store.Checkpoint(t.Context(), id, "INBOX")
 	eventsAfter, _ := store.Recent(t.Context())

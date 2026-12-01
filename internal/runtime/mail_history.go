@@ -69,7 +69,7 @@ func (m *Manager) MailMessages(ctx context.Context, reader mailview.Reader, inpu
 			return mailview.Messages{}, err
 		}
 		page.Items = append(page.Items, mailview.Message{
-			Reference: reference, Sender: item.Sender, SenderName: item.SenderName,
+			Reference: reference, Sender: item.Sender, SenderName: item.SenderName, Recipients: item.Recipients,
 			Subject: item.Subject, ReceivedAt: item.ReceivedAt, IsRead: item.IsRead,
 		})
 	}
