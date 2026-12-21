@@ -12,60 +12,67 @@ import (
 // is excluded because promo and postal codes are common.
 var englishKeyword = regexp.MustCompile(`(?i)\b(?:verification|security|login|sign[- ]?in|confirmation|access|authentication|auth|one[- ]time|your) (?:code|pin|passcode)\b|\bcode (?:is|:)|\bcode:|\b(?:passcode|otp|2fa|pin)\b`)
 
-var otherKeywords = []string{
-	"验证码", "校验码", "动态码", "动态密码", "确认码", "安全码", "登录码", "驗證碼", "認證碼",
-	"認証コード", "確認コード", "ワンタイム", "인증번호", "인증 코드",
-}
+var localizedKeywords = phrasePattern([]string{
+	"验证码", "校验码", "动态码", "动态密码", "确认码", "安全码", "登录码", "安全代码", "验证代码",
+	"驗證碼", "認證碼", "校驗碼", "動態碼", "動態密碼", "確認碼", "安全碼", "登入碼", "安全性代碼", "驗證代碼",
+	"認証コード", "確認コード", "ワンタイム", "セキュリティコード", "ログインコード", "認証番号",
+	"인증번호", "인증 번호", "인증 코드", "인증코드", "보안 코드", "로그인 코드", "확인 코드",
+	"Bestätigungscode", "Verifizierungscode", "Sicherheitscode", "Anmeldecode", "Einmalcode", "Einmalpasswort", "Zugangscode",
+	"code de vérification", "code de confirmation", "code de sécurité", "code de connexion", "code d'accès", "code d’accès",
+	"code à usage unique", "mot de passe à usage unique",
+	"código de verificación", "código de confirmación", "código de seguridad", "código de acceso", "código de inicio de sesión",
+	"código de un solo uso", "contraseña de un solo uso",
+	"código de verificação", "código de confirmação", "código de segurança", "código de login", "código de uso único", "senha de uso único",
+})
 
-// candidate matches 4–8 digits, optionally split once by a space or hyphen ("915 406"),
+// defaultShape matches 4–8 digits, optionally split once by a space or hyphen ("915 406"),
 // or a 6–8 character uppercase code ("G7K2QX", "MR5SNQ", "QWXTRP").
-var candidate = regexp.MustCompile(`\b(\d{3,4}[ -]\d{3,4}|\d{4,8}|[A-Z0-9]{6,8})\b`)
+var defaultShape = codeShape{candidate: regexp.MustCompile(`\b(\d{3,4}[ -]\d{3,4}|\d{4,8}|[A-Z0-9]{6,8})\b`), valid: plausible}
 
 // keywordWindow is how far before a candidate, in bytes, a keyword may appear.
 const keywordWindow = 120
 
-// DetectCode returns the verification code nearest after a keyword, or "" when none is
-// found. Amounts, dates, times, years and order numbers are rejected.
-func DetectCode(subject, text string) string {
-	subjectHasKeyword := hasKeyword(subject)
-	for _, source := range []string{subject, text} {
-		if code := firstCode(source, subjectHasKeyword); code != "" {
+// codeShape finds candidate text and rejects forms that are rarely codes.
+type codeShape struct {
+	candidate *regexp.Regexp
+	valid     func(code string) bool
+}
+
+// codeHit is one candidate with its position, so context is inspected only when needed.
+type codeHit struct {
+	code, source string
+	start, end   int
+}
+
+// findCode returns the first accepted candidate. Amounts, dates, times and identifiers
+// are rejected for every shape.
+func findCode(s string, shape codeShape, accept func(codeHit) bool) string {
+	for _, loc := range shape.candidate.FindAllStringIndex(s, -1) {
+		code := strings.NewReplacer(" ", "", "-", "").Replace(s[loc[0]:loc[1]])
+		if !shape.valid(code) || embedded(s, loc[0], loc[1]) {
+			continue
+		}
+		if accept(codeHit{code: code, source: s, start: loc[0], end: loc[1]}) {
 			return code
 		}
 	}
 	return ""
 }
 
-func firstCode(s string, keywordElsewhere bool) string {
-	for _, loc := range candidate.FindAllStringIndex(s, -1) {
-		raw := s[loc[0]:loc[1]]
-		code := strings.NewReplacer(" ", "", "-", "").Replace(raw)
-		if !plausible(code) || embedded(s, loc[0], loc[1]) {
-			continue
-		}
-		// An all-letter code counts only when the email sets it on its own line;
-		// inside a sentence the same shape is an ordinary capitalised word.
-		if !containsDigit(code) && !ownLine(s, loc[0], loc[1]) {
-			continue
-		}
-		window := s[max(0, loc[0]-keywordWindow):loc[0]]
-		if hasKeyword(window) || (keywordElsewhere && len(s) <= keywordWindow*2) {
-			return code
-		}
-	}
-	return ""
-}
+// confidentHit accepts an all-letter code only when the email sets it on its own line;
+// inside a sentence the same shape is an ordinary capitalised word.
+func confidentHit(h codeHit) bool { return containsDigit(h.code) || h.ownLine() }
 
-func hasKeyword(s string) bool {
-	if englishKeyword.MatchString(s) {
-		return true
+func (h codeHit) before(window int) string { return h.source[max(0, h.start-window):h.start] }
+
+// ownLine reports whether only whitespace shares the candidate's line.
+func (h codeHit) ownLine() bool {
+	lineStart := strings.LastIndexByte(h.source[:h.start], '\n') + 1
+	lineEnd := len(h.source)
+	if i := strings.IndexByte(h.source[h.end:], '\n'); i >= 0 {
+		lineEnd = h.end + i
 	}
-	for _, keyword := range otherKeywords {
-		if strings.Contains(s, keyword) {
-			return true
-		}
-	}
-	return false
+	return strings.TrimSpace(h.source[lineStart:h.start]) == "" && strings.TrimSpace(h.source[h.end:lineEnd]) == ""
 }
 
 // plausible rejects lengths and shapes that are rarely codes.
@@ -80,26 +87,21 @@ func plausible(code string) bool {
 		}
 	}
 	if digits == len(code) {
-		// A bare four-digit year is far more common than a four-digit code near "code".
-		return !(len(code) == 4 && (strings.HasPrefix(code, "19") || strings.HasPrefix(code, "20")))
+		return !yearLike(code)
 	}
 	// Letter codes are 6–8 characters with at least two letters; a code with no digits is
-	// accepted only on its own line (see firstCode).
+	// accepted only on its own line (see confidentHit).
 	return len(code) >= 6 && len(code)-digits >= 2
+}
+
+// yearLike reports a bare four-digit year, far more common than such a code near "code".
+func yearLike(code string) bool {
+	return len(code) == 4 && !strings.ContainsFunc(code, func(r rune) bool { return !unicode.IsDigit(r) }) &&
+		(strings.HasPrefix(code, "19") || strings.HasPrefix(code, "20"))
 }
 
 func containsDigit(s string) bool {
 	return strings.IndexFunc(s, unicode.IsDigit) >= 0
-}
-
-// ownLine reports whether only whitespace shares the candidate's line.
-func ownLine(s string, start, end int) bool {
-	lineStart := strings.LastIndexByte(s[:start], '\n') + 1
-	lineEnd := len(s)
-	if i := strings.IndexByte(s[end:], '\n'); i >= 0 {
-		lineEnd = end + i
-	}
-	return strings.TrimSpace(s[lineStart:start]) == "" && strings.TrimSpace(s[end:lineEnd]) == ""
 }
 
 // embedded rejects numbers that are part of amounts, dates, times, versions, phone

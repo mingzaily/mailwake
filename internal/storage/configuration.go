@@ -26,6 +26,27 @@ func (s *Store) SaveConfiguration(ctx context.Context, name string, encrypted []
 	return err
 }
 
+// SaveConfigurationRevision replaces a configuration only while its revision is unchanged.
+// Revision 0 creates it.
+func (s *Store) SaveConfigurationRevision(ctx context.Context, name string, encrypted []byte, revision int64) error {
+	query, args := "UPDATE configuration SET encrypted=?,revision=revision+1 WHERE name=? AND revision=?", []any{encrypted, name, revision}
+	if revision == 0 {
+		query, args = "INSERT INTO configuration(encrypted,name) VALUES(?,?) ON CONFLICT(name) DO NOTHING", args[:2]
+	}
+	result, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return fault.New("settings_conflict")
+	}
+	return nil
+}
+
 // SaveDelivery commits configuration, enqueue privacy policy and queued metadata
 // removal atomically. The enqueue policy also covers watcher batches already in flight.
 func (s *Store) SaveDelivery(ctx context.Context, encrypted []byte, preview, channel string, clearPreview bool, revision int64) error {

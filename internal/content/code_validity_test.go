@@ -19,7 +19,7 @@ func TestCodeValidityMIMERepresentations(t *testing.T) {
 		{"preferred plain English", "Content-Type: multipart/alternative; boundary=validity", "--validity\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>OTP 482913 expires in 5 minutes.</p>\r\n--validity\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + english + "\r\n--validity--\r\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := Extract(strings.NewReader(message(tc.headers, tc.body)), "Your login code")
+			result, err := builtin.Extract(strings.NewReader(message(tc.headers, tc.body)), "", "Your login code")
 			if err != nil || result.Code != "482913" || result.CodeLifetime != 10*time.Minute {
 				t.Fatalf("code = %q, lifetime = %v; error %v", result.Code, result.CodeLifetime, err)
 			}
@@ -139,7 +139,7 @@ func TestExtractCodeValidity(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := message("Content-Type: text/html; charset=utf-8", "<p>"+tc.text+"</p>")
-			result, err := Extract(strings.NewReader(raw), tc.subject)
+			result, err := builtin.Extract(strings.NewReader(raw), "", tc.subject)
 			if err != nil || result.CodeLifetime != tc.want {
 				t.Fatalf("code = %q, lifetime = %v, want %v; error %v", result.Code, result.CodeLifetime, tc.want, err)
 			}
@@ -156,7 +156,7 @@ func TestCodeValidityUnitSpellings(t *testing.T) {
 		for _, amount := range []int{1, 5, 90} {
 			t.Run(fmt.Sprintf("%d_%s", amount, unit), func(t *testing.T) {
 				raw := message("Content-Type: text/plain; charset=utf-8", fmt.Sprintf("OTP 482913. This code expires in %d %s.", amount, unit))
-				got, err := Extract(strings.NewReader(raw), "Your login code")
+				got, err := builtin.Extract(strings.NewReader(raw), "", "Your login code")
 				if err != nil || got.CodeLifetime != time.Duration(amount)*duration {
 					t.Fatalf("lifetime = %v; error %v", got.CodeLifetime, err)
 				}

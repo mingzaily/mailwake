@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 
+	"github.com/mingzaily/mailwake/internal/content"
 	"github.com/mingzaily/mailwake/internal/coreidentity"
 	"github.com/mingzaily/mailwake/internal/engine"
 	"github.com/mingzaily/mailwake/internal/fault"
@@ -90,6 +91,14 @@ func (testRuntime) TestDelivery(context.Context, settings.DeliveryUpdate) error 
 }
 func (testRuntime) TestSavedDelivery(context.Context) error {
 	return fault.New("delivery_test_failed")
+}
+
+func (testRuntime) CodeRules() settings.CodeRules { return settings.CodeRules{} }
+func (testRuntime) UpdateCodeRules(_ context.Context, rules settings.CodeRules) (settings.CodeRules, error) {
+	return rules, nil
+}
+func (testRuntime) TestCodeRules(content.CodeRules, string, string, string) (content.CodeMatch, error) {
+	return content.CodeMatch{}, nil
 }
 
 func (r testRuntime) ReadContent(context.Context, coreidentity.MessageReference) (mail.Body, error) {

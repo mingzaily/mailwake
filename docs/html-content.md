@@ -13,6 +13,23 @@
 
 `text` and `truncated` are required. `html` is optional (clients also accept null). HTML responses always include `has_remote_images`; Core emits false when HTML is omitted. The HTTP response uses `Cache-Control: no-store`.
 
+## Verification-code detection
+
+`content.CodeDetector` finds at most one code in the decoded subject and readable body. Its built-in keywords, shapes and exclusions live in `internal/content/code.go` and improve with each release. The owner can add rules without an upgrade; only those additions are stored.
+
+Built-in detection requires a keyword such as "verification code" or "验证码" in the subject or within the preceding 120 bytes. Keywords cover the nine catalog languages. It accepts 4–8 digits, optionally split once by a space or hyphen, or 6–8 uppercase letters and digits. An all-letter code must stand on its own line. Amounts, dates, times, bare years and identifiers such as `#482913` are rejected.
+
+Added rules apply in this order:
+
+1. The most specific sender rule is selected: an exact address first, then the longest matching domain. A domain includes its subdomains.
+2. An `ignore` rule ends detection for that sender.
+3. A `detect` rule looks for its exact format and length (4–12). A code on its own line needs no keyword; elsewhere a built-in or added keyword must precede it. Letters may be lowercase when the code contains a digit. The exclusions above still apply.
+4. Without a match, built-in detection runs with the built-in and added keywords.
+
+The sender is the first From address. It selects a rule and does not authenticate the message.
+
+Saved rules affect batches fetched after the update. Existing events keep their codes. See [Verification code rules](api.md#verification-code-rules) for the HTTP contract.
+
 ## Verification-code validity
 
 The notification parser derives code validity from the decoded subject and selected readable body. It uses plain text when available and HTML converted to text otherwise. Whitespace normalization includes line breaks and nonbreaking spaces; MIME transfer encoding and character-set decoding happen before duration detection.

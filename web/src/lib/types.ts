@@ -76,6 +76,21 @@ export type DeliverySettings = {
   pushover: { token: Credential; user: Credential };
   webhook: { url: Credential; secret: Credential };
 };
+export type CodeSenderRule = {
+  sender: string;
+  action: "detect" | "ignore";
+  format?: "digits" | "alphanumeric";
+  length?: number;
+};
+export type CodeRules = {
+  revision: number;
+  keywords: string[];
+  senders: CodeSenderRule[];
+};
+export type CodeMatch = {
+  code: string;
+  reason: "none" | "keyword" | "sender_rule" | "sender_ignored";
+};
 export type Token = {
   id: string;
   name: string;

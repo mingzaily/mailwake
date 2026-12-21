@@ -81,7 +81,7 @@ func renderBody(ctx context.Context, root *bodyPart) (mail.Body, error) {
 		// The tokenizer also works when HTML exceeds its presentation budget.
 		text = htmlToText(source)
 	}
-	text = normalize(text)
+	text = Normalize(text)
 	body := mail.Body{Text: clip(text, MaxTextBytes), HTML: cleaned, HasRemoteImages: remote, Truncated: len(text) > MaxTextBytes || oversized}
 	encoded, err := json.Marshal(body)
 	if err != nil {

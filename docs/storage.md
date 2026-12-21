@@ -26,6 +26,8 @@ Each mailbox is encrypted separately under `mailbox:<id>`, with the full configu
 
 An Outlook mailbox stores its refresh token in a separate vault-encrypted configuration record keyed by mailbox ID. Creating, replacing or deleting its grant commits with the mailbox settings. Token rotation compares the previous ciphertext to prevent a stale connection from overwriting a newer grant. Folder display updates and configuration revisions are independent of rotation. Access tokens and pending device sign-ins live in process memory.
 
+Verification code rules use one encrypted `code_rules` configuration record with its own revision. It exists only after the first save and holds the owner's additions; built-in rules stay in the binary. Core versions before 1.3.0 ignore the record. If the decrypted rules are invalid, Core logs `configuration_invalid`, uses built-in detection and lets the owner save again.
+
 Administrator passwords use Argon2id with encoded parameters. Session IDs, setup codes and API tokens are stored as hashes. API tokens appear only in their creation response; the setup code appears only in its startup console line. Settings responses, diagnostics and runtime logs omit credentials. IMAP uses certificate-verified implicit TLS; notification channels use HTTPS with redirects disabled.
 
 ## Outbox payloads and history

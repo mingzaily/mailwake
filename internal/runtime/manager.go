@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/mingzaily/mailwake/internal/content"
 	"github.com/mingzaily/mailwake/internal/coreidentity"
 	"github.com/mingzaily/mailwake/internal/delivery"
 	"github.com/mingzaily/mailwake/internal/engine"
@@ -38,6 +39,9 @@ type Manager struct {
 	delivery         settings.Delivery
 	deliveryInvalid  bool
 	detectCodes      atomic.Bool
+	codeRulesMu      sync.RWMutex
+	codeRules        settings.CodeRules
+	codeDetector     *atomic.Pointer[content.CodeDetector]
 	store            *storage.Store
 	settings         *settings.Repository
 	dispatcher       *delivery.Dispatcher
@@ -79,8 +83,9 @@ type Dependencies struct {
 }
 
 func New(ctx context.Context, store *storage.Store, vault *settings.Vault, log *slog.Logger, dependencies Dependencies, options Options) (*Manager, error) {
-	return newManagerWithFactories(ctx, store, vault, log, dependencies, func(m settings.Mailbox) mail.Source {
-		opts := imapsource.Options{RootCAs: localtls.Roots(m.Host, options.IMAPRootCAs)}
+	codeDetector := new(atomic.Pointer[content.CodeDetector])
+	return newManagerWithFactories(ctx, store, vault, log, dependencies, codeDetector, func(m settings.Mailbox) mail.Source {
+		opts := imapsource.Options{RootCAs: localtls.Roots(m.Host, options.IMAPRootCAs), CodeDetector: codeDetector.Load}
 		if m.Outlook != nil {
 			opts.AccessToken = m.Outlook.AccessToken
 		}
@@ -89,8 +94,11 @@ func New(ctx context.Context, store *storage.Store, vault *settings.Vault, log *
 		return senderWithOptions(d, options.DeliveryRootCAs)
 	})
 }
-func newManagerWithFactories(ctx context.Context, store *storage.Store, vault *settings.Vault, log *slog.Logger, dependencies Dependencies, sourceFactory func(settings.Mailbox) mail.Source, senderFactory func(settings.Delivery) delivery.Sender) (*Manager, error) {
-	m := &Manager{identity: dependencies.Identity, native: dependencies.Native, store: store, settings: settings.NewRepository(store, vault), log: log, mailboxes: make(map[string]*mailboxRuntime), identities: make(map[string]mailboxIdentity), discovery: make(chan struct{}, 2), newSource: sourceFactory, newSender: senderFactory}
+func newManagerWithFactories(ctx context.Context, store *storage.Store, vault *settings.Vault, log *slog.Logger, dependencies Dependencies, codeDetector *atomic.Pointer[content.CodeDetector], sourceFactory func(settings.Mailbox) mail.Source, senderFactory func(settings.Delivery) delivery.Sender) (*Manager, error) {
+	m := &Manager{identity: dependencies.Identity, native: dependencies.Native, codeDetector: codeDetector, store: store, settings: settings.NewRepository(store, vault), log: log, mailboxes: make(map[string]*mailboxRuntime), identities: make(map[string]mailboxIdentity), discovery: make(chan struct{}, 2), newSource: sourceFactory, newSender: senderFactory}
+	if err := m.loadCodeRules(ctx); err != nil {
+		return nil, err
+	}
 	saved, err := m.settings.Mailboxes(ctx)
 	if err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 
+	"github.com/mingzaily/mailwake/internal/content"
 	"github.com/mingzaily/mailwake/internal/coreidentity"
 	"github.com/mingzaily/mailwake/internal/engine"
 	"github.com/mingzaily/mailwake/internal/fault"
@@ -16,6 +17,7 @@ import (
 type Runtime interface {
 	MailboxRuntime
 	DeliveryRuntime
+	CodeRuleRuntime
 	DiagnosticsRuntime
 	MailReadRuntime
 	MarkRead(context.Context, coreidentity.MessageReference) error
@@ -45,6 +47,11 @@ type DeliveryRuntime interface {
 	DeleteDelivery(context.Context, int64) error
 	TestDelivery(context.Context, settings.DeliveryUpdate) error
 	TestSavedDelivery(context.Context) error
+}
+type CodeRuleRuntime interface {
+	CodeRules() settings.CodeRules
+	UpdateCodeRules(context.Context, settings.CodeRules) (settings.CodeRules, error)
+	TestCodeRules(rules content.CodeRules, sender, subject, text string) (content.CodeMatch, error)
 }
 type DiagnosticsRuntime interface {
 	Status() []engine.FolderStatus

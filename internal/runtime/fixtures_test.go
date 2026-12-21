@@ -3,7 +3,9 @@ package runtime
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 
+	"github.com/mingzaily/mailwake/internal/content"
 	"github.com/mingzaily/mailwake/internal/coreidentity"
 	"github.com/mingzaily/mailwake/internal/delivery"
 	"github.com/mingzaily/mailwake/internal/mail"
@@ -77,7 +79,7 @@ func newManager(ctx context.Context, store *storage.Store, vault *settings.Vault
 	if err != nil {
 		return nil, err
 	}
-	return newManagerWithFactories(ctx, store, vault, log, Dependencies{Identity: identity, Native: push}, sourceFactory, senderFactory)
+	return newManagerWithFactories(ctx, store, vault, log, Dependencies{Identity: identity, Native: push}, new(atomic.Pointer[content.CodeDetector]), sourceFactory, senderFactory)
 }
 
 func (s *singleMailboxService) MarkRead(context.Context, string, mail.Location) error { return nil }

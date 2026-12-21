@@ -33,20 +33,6 @@ type Result struct {
 	CodeLifetime time.Duration
 }
 
-// Extract parses a message and derives its readable text, excerpt and verification code.
-// The subject takes part in code detection because many providers put the code there.
-func Extract(raw io.Reader, subject string) (Result, error) {
-	text, err := readableText(io.LimitReader(raw, MaxMessageBytes))
-	if err != nil {
-		return Result{}, err
-	}
-	truncated := len(text) > MaxTextBytes
-	text = clip(text, MaxTextBytes)
-	code := DetectCode(subject, text)
-	return Result{Truncated: truncated, Text: text, Excerpt: excerpt(text, ExcerptBytes), Code: code,
-		CodeLifetime: codeLifetime(subject, text, code)}, nil
-}
-
 func readableText(raw io.Reader) (string, error) {
 	r, err := mail.CreateReader(raw)
 	if err != nil {
@@ -91,11 +77,11 @@ func readableText(raw io.Reader) (string, error) {
 	if strings.TrimSpace(text) == "" {
 		text = htmlToText(html)
 	}
-	return normalize(text), nil
+	return Normalize(text), nil
 }
 
-// normalize unifies line endings, trims trailing spaces and collapses runs of blank lines.
-func normalize(s string) string {
+// Normalize unifies line endings, trims trailing spaces and collapses runs of blank lines.
+func Normalize(s string) string {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 	lines := strings.Split(s, "\n")
 	out := make([]string, 0, len(lines))

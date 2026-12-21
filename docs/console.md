@@ -18,6 +18,10 @@ Authentication uses HttpOnly cookie sessions. CSRF and newly created API tokens 
 
 The binary embeds hashed JS/CSS assets and Geist fonts. `/` and catalogs use `no-store`; `/assets/*` uses immutable one-year caching. CSP permits same-origin scripts, styles, fonts and connections, plus data images. Component style tags receive precise nonce or hash authorization as described below; script restrictions remain unchanged. Third-party license texts, including the fonts' OFL, are available at `/third-party-notices.txt`.
 
+### Verification code rules
+
+Notifications includes a separate form for added keywords and sender rules. It saves explicitly and keeps the draft when another session has changed the rules; Reload replaces the draft. The test area uses the current draft before saving and clears its result when the rules or message change. See the [API contract](api.md#verification-code-rules).
+
 ### Component and styling rules
 
 Use the new-york / Radix / lucide / Tailwind v4 configuration in `web/components.json`, with npm. Read documentation and examples through `npx shadcn@latest docs <component>` before using a component; add missing components with `npx shadcn@latest add <component>`. Reuse installed components and their variants.

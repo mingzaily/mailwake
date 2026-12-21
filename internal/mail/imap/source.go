@@ -40,6 +40,7 @@ type Source struct {
 	dial                        func(context.Context, string, string) (net.Conn, error)
 	startTLS                    bool
 	accessToken                 func(context.Context) (string, error)
+	codeDetector                func() *content.CodeDetector
 }
 
 // Options configures the transport, STARTTLS and verified TLS roots.
@@ -48,11 +49,14 @@ type Options struct {
 	DialContext func(context.Context, string, string) (net.Conn, error)
 	StartTLS    bool
 	RootCAs     *x509.CertPool
+	// CodeDetector supplies the current rules once per batch. Nil applies the built-in detection.
+	CodeDetector func() *content.CodeDetector
 }
 
 func NewWithOptions(host string, port int, username, password string, log *slog.Logger, options Options) *Source {
 	s := New(host, port, username, password, log)
 	s.accessToken = options.AccessToken
+	s.codeDetector = options.CodeDetector
 	s.dial, s.startTLS, s.tlsConfig.RootCAs = options.DialContext, options.StartTLS, options.RootCAs
 	return s
 }
@@ -69,6 +73,8 @@ type connection struct {
 	stop    func() bool
 	updates chan struct{}
 	caps    protocol.CapSet
+	// codeDetector is shared by the source; nil applies the built-in detection.
+	codeDetector func() *content.CodeDetector
 }
 
 func (s *Source) connect(ctx context.Context) (*connection, error) {
@@ -104,7 +110,7 @@ func (s *Source) connectWithReadLimit(ctx context.Context, limit *readLimitConn)
 		limit.Conn = conn
 		conn = limit
 	}
-	x := &connection{conn: conn, timeout: s.timeout, updates: make(chan struct{}, 1)}
+	x := &connection{conn: conn, timeout: s.timeout, updates: make(chan struct{}, 1), codeDetector: s.codeDetector}
 	options := &imapclient.Options{
 		TLSConfig:             s.tlsConfig,
 		MaxBufferedFetchBytes: content.MaxReadBytes + 1,
@@ -405,6 +411,10 @@ func (s *session) Poll(ctx context.Context, checkpoint string, detectCodes bool)
 			return mail.Batch{}, fault.New("imap_metadata_failed")
 		}
 	}
+	var detector *content.CodeDetector
+	if detectCodes && s.codeDetector != nil {
+		detector = s.codeDetector()
+	}
 	for _, uid := range uids {
 		if missing.Contains(uid) {
 			continue
@@ -419,7 +429,7 @@ func (s *session) Poll(ctx context.Context, checkpoint string, detectCodes bool)
 		if detectCodes {
 			raw := item.FindBodySection(section)
 			if int64(len(raw)) == item.RFC822Size && item.RFC822Size <= maxCodeMessageBytes {
-				if parsed, err := content.Extract(bytes.NewReader(raw), msg.Subject); err == nil {
+				if parsed, err := detector.Extract(bytes.NewReader(raw), msg.Sender, msg.Subject); err == nil {
 					msg.Code = parsed.Code
 					if parsed.CodeLifetime > 0 {
 						expiry := msg.ReceivedAt.Add(parsed.CodeLifetime)

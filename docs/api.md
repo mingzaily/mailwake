@@ -66,6 +66,31 @@ English is the default. The API, Web console and notification renderers share th
 
 Each mailbox reserves one connection for its folder discovery and connection tests. Watcher demand is `realtime Folder count + (1 if any scheduled Folders exist, otherwise 0)`, at most `connection_limit - 1` connections (9 by default); all operations for that mailbox together stay within `connection_limit` (2–100). Saved configurations with a limit of 1 start in recovery mode with `configuration_invalid`.
 
+## Verification code rules
+
+These owner routes maintain additions to [built-in detection](html-content.md#verification-code-detection). They affect the Native channel, the only channel that carries codes.
+
+| Request | Body | Response |
+| --- | --- | --- |
+| `GET /api/v1/settings/code-rules` | none | `revision`, `keywords`, `senders` |
+| `PUT /api/v1/settings/code-rules` | all three fields | the normalized rules with the next `revision` |
+| `POST /api/v1/settings/code-rules/test` | `keywords`, `senders`, `sender`, `subject`, `text` | `code` and `reason` |
+
+```json
+{
+  "revision": 1,
+  "keywords": ["magic number"],
+  "senders": [
+    { "sender": "example.com", "action": "detect", "format": "alphanumeric", "length": 6 },
+    { "sender": "news@example.org", "action": "ignore" }
+  ]
+}
+```
+
+`PUT` replaces the complete rule set. `revision` starts at 0; a stale value returns 409 `settings_conflict`. A missing field returns 400 `request_invalid`. Limits are 50 keywords of 2–64 characters and 100 sender rules, one per address or domain. `format` is `digits` or `alphanumeric`; `length` is 4–12. Invalid rules return `code_rule_keyword_invalid`, `code_rule_sender_invalid`, `code_rule_sender_duplicate`, `code_rule_shape_invalid` or `code_rules_limit_exceeded`.
+
+The test route evaluates the submitted rules, including unsaved ones, against pasted plain text. It stores neither. `reason` is `keyword`, `sender_rule`, `sender_ignored` or `none`. Logs record only the saved revision and rule count.
+
 ## Native target and content contracts
 
 The native notification target is one active pairing. Revoking the selected target clears the channel and target in the same transaction and increments the configuration revision; other channels and targets retain their values. Preserve existing delivery plans and history according to [pairing revocation synchronization](native-push.md#pairing-revocation-synchronization).

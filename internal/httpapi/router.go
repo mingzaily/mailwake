@@ -158,6 +158,10 @@ func New(authService *auth.Service, runtime Runtime, store *storage.Store, log *
 	api.PUT("/settings/delivery", delivery.Update)
 	api.POST("/settings/delivery/test", delivery.Test)
 	api.DELETE("/settings/delivery", delivery.Delete)
+	codeRules := codeRuleHandlers{runtime: runtime}
+	api.GET("/settings/code-rules", codeRules.Get)
+	api.PUT("/settings/code-rules", codeRules.Update)
+	api.POST("/settings/code-rules/test", codeRules.Test)
 	nativeRoutes(api, integrations.Native)
 	appManagementRoutes(r, api, runtime, store, integrations.Management, log)
 	mailboxes := mailboxHandlers{runtime: runtime, outlook: &outlookSignIn{}, includeFolderDisplay: true}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mingzaily/mailwake/internal/content"
 	"github.com/mingzaily/mailwake/internal/delivery"
 	"github.com/mingzaily/mailwake/internal/logging"
 	"github.com/mingzaily/mailwake/internal/mail"
@@ -52,13 +53,17 @@ func TestConfigurationAndMailboxLifecycleLogs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	rules := settings.CodeRules{CodeRules: content.CodeRules{Keywords: []string{"private-keyword"}, Senders: []content.SenderRule{{Sender: "private-sender.test", Action: content.SenderIgnore}}}}
+	if _, err := m.UpdateCodeRules(t.Context(), rules); err != nil {
+		t.Fatal(err)
+	}
 	if err := m.DeleteMailbox(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
 	m.Close()
 	page := logging.Read(log, logging.Query{})
 	data, _ := json.Marshal(page)
-	for _, message := range []string{"Mailbox monitoring started", "Mailbox monitoring stopped", "Mailbox created", "Mailbox updated", "Mailbox deleted", "Subscriptions updated", "Delivery settings updated", "Folder connection established", "Folder baseline rebuilt", "New mail enqueued"} {
+	for _, message := range []string{"Mailbox monitoring started", "Mailbox monitoring stopped", "Mailbox created", "Mailbox updated", "Mailbox deleted", "Subscriptions updated", "Delivery settings updated", "Verification code rules updated", "Folder connection established", "Folder baseline rebuilt", "New mail enqueued"} {
 		if !strings.Contains(string(data), message) {
 			t.Fatalf("missing lifecycle event %s", message)
 		}
@@ -68,7 +73,7 @@ func TestConfigurationAndMailboxLifecycleLogs(t *testing.T) {
 			t.Fatal("mailbox scope missing")
 		}
 	}
-	for _, secret := range []string{"private-host", "user@example.test", "test-password", "private-label", "private-bark", "private-pushover", "private-route", strings.Repeat("z", 32), `"private"`} {
+	for _, secret := range []string{"private-host", "user@example.test", "test-password", "private-label", "private-bark", "private-pushover", "private-route", "private-keyword", "private-sender", strings.Repeat("z", 32), `"private"`} {
 		if strings.Contains(output.String(), secret) || strings.Contains(string(data), secret) {
 			t.Fatal("configuration or message secret logged")
 		}

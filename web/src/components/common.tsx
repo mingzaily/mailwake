@@ -20,6 +20,7 @@ import { Button } from "./ui/button";
 import { NativeSelect } from "./ui/native-select";
 import { Spinner } from "./ui/spinner";
 import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field";
 import { Empty, EmptyHeader, EmptyDescription } from "./ui/empty";
@@ -114,6 +115,24 @@ export function TextField({
       />
       {hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </Field>
+  );
+}
+export function TextAreaField({
+  label,
+  hint,
+  ...props
+}: ComponentProps<typeof Textarea> & { label: string; hint?: string }) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Textarea
+        id={id}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        {...props}
+      />
+      {hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
     </Field>
   );
 }

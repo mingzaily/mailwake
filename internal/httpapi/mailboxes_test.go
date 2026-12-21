@@ -169,6 +169,25 @@ func TestMailboxHTTPWithRealRuntime(t *testing.T) {
 	}
 	delete(delivery, "revision")
 	call("PUT", "/settings/delivery", delivery, 400)
+	rules := map[string]any{"revision": 0, "keywords": []string{"口令"}, "senders": []any{}}
+	if view := call("GET", "/settings/code-rules", nil, 200); view["revision"] != float64(0) || view["keywords"] == nil || view["senders"] == nil {
+		t.Fatal(view)
+	}
+	if view := call("PUT", "/settings/code-rules", rules, 200); view["revision"] != float64(1) || view["keywords"].([]any)[0] != "口令" {
+		t.Fatal(view)
+	}
+	if code := call("PUT", "/settings/code-rules", rules, 409)["error"].(map[string]any)["code"]; code != "settings_conflict" {
+		t.Fatal(code)
+	}
+	call("PUT", "/settings/code-rules", map[string]any{"revision": 1, "keywords": []string{}}, 400)
+	test := map[string]any{"keywords": []string{}, "senders": []any{map[string]any{"sender": "shop.test", "action": "ignore"}}, "sender": "a@shop.test", "subject": "", "text": "Your code is 482913"}
+	if match := call("POST", "/settings/code-rules/test", test, 200); match["code"] != "" || match["reason"] != "sender_ignored" {
+		t.Fatal(match)
+	}
+	test["senders"] = []any{map[string]any{"sender": "shop", "action": "ignore"}}
+	if code := call("POST", "/settings/code-rules/test", test, 400)["error"].(map[string]any)["code"]; code != "code_rule_sender_invalid" {
+		t.Fatal(code)
+	}
 	status := call("GET", "/status", nil, 200)
 	folders := status["folders"].([]any)
 	if len(folders) != 2 {

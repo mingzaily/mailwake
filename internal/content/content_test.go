@@ -14,6 +14,9 @@ func message(headers, body string) string {
 	return "From: sender@example.org\r\nTo: me@example.org\r\n" + headers + "\r\n\r\n" + body
 }
 
+// builtin applies the default detection without added rules.
+var builtin *CodeDetector
+
 func TestDetectCode(t *testing.T) {
 	for _, tc := range []struct {
 		name, subject, text, want string
@@ -41,8 +44,8 @@ func TestDetectCode(t *testing.T) {
 		{"no keyword", "Meeting", "Room 402913 on floor 3", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := DetectCode(tc.subject, tc.text); got != tc.want {
-				t.Fatalf("DetectCode(%q, %q) = %q, want %q", tc.subject, tc.text, got, tc.want)
+			if got := builtin.Detect("", tc.subject, tc.text).Code; got != tc.want {
+				t.Fatalf("Detect(%q, %q) = %q, want %q", tc.subject, tc.text, got, tc.want)
 			}
 		})
 	}
@@ -51,7 +54,7 @@ func TestDetectCode(t *testing.T) {
 func TestExtractPrefersPlainText(t *testing.T) {
 	raw := message("Subject: Code\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b",
 		"--b\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nYour verification code is 482913.\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>HTML version 999999</p>\r\n--b--\r\n")
-	r, err := Extract(strings.NewReader(raw), "Code")
+	r, err := builtin.Extract(strings.NewReader(raw), "", "Code")
 	if err != nil || r.Text != "Your verification code is 482913." || r.Code != "482913" {
 		t.Fatalf("%+v %v", r, err)
 	}
@@ -69,7 +72,7 @@ func TestExtractConvertsHTMLAndLegacyCharset(t *testing.T) {
 	}
 	raw := message("Subject: =?GBK?B?"+base64.StdEncoding.EncodeToString([]byte(mustGBK(t, "登录验证")))+"?=\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=GBK\r\nContent-Transfer-Encoding: base64",
 		base64.StdEncoding.EncodeToString([]byte(encoded)))
-	r, err := Extract(strings.NewReader(raw), "登录验证")
+	r, err := builtin.Extract(strings.NewReader(raw), "", "登录验证")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +112,7 @@ func TestExtractQuotedPrintableAndLimits(t *testing.T) {
 	}
 	raw := message("Subject: Info\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable",
 		"Your code is =\r\n771204.\r\n\r\n\r\n\r\nNext paragraph.\r\n"+encoded.String())
-	r, err := Extract(strings.NewReader(raw), "Info")
+	r, err := builtin.Extract(strings.NewReader(raw), "", "Info")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +127,7 @@ func TestExtractQuotedPrintableAndLimits(t *testing.T) {
 func TestExtractSkipsAttachments(t *testing.T) {
 	raw := message("Subject: Invoice\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=m",
 		"--m\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nInvoice attached.\r\n--m\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=secret.txt\r\n\r\nverification code 999999\r\n--m--\r\n")
-	r, err := Extract(strings.NewReader(raw), "Invoice")
+	r, err := builtin.Extract(strings.NewReader(raw), "", "Invoice")
 	if err != nil || r.Text != "Invoice attached." || r.Code != "" {
 		t.Fatalf("%+v %v", r, err)
 	}
@@ -139,7 +142,7 @@ func TestExtractRejectsDecodingFailures(t *testing.T) {
 		{"unknown part charset", "Content-Type: multipart/alternative; boundary=b", "--b\r\nContent-Type: text/plain; charset=unknown-charset\r\n\r\nYour verification code is 482913\r\n--b--\r\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := Extract(strings.NewReader(message(tc.headers, tc.body)), "Sign in")
+			result, err := builtin.Extract(strings.NewReader(message(tc.headers, tc.body)), "", "Sign in")
 			if err == nil || result != (Result{}) {
 				t.Fatalf("expected decoding failure with empty result, got %+v, %v", result, err)
 			}
@@ -149,7 +152,7 @@ func TestExtractRejectsDecodingFailures(t *testing.T) {
 
 func TestInlineImageKeepsReadableTextAndCode(t *testing.T) {
 	raw := "Content-Type: multipart/related; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nYour verification code is 482913.\r\n--x\r\nContent-Type: image/png\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\niVBORw==\r\n--x--"
-	result, err := Extract(strings.NewReader(raw), "")
+	result, err := builtin.Extract(strings.NewReader(raw), "", "")
 	if err != nil || result.Code != "482913" {
 		t.Fatalf("inline image changed text parsing: %v", err)
 	}
@@ -160,7 +163,7 @@ func TestHTMLOnlyLetterCodeIsDetectedWithItsValidity(t *testing.T) {
 		`<div style="letter-spacing:8px;border:1px solid #ddd">MR5SNQ</div><p>如果这并非您本人的操作，请<a href="https://example.test">立即更改密码</a>。</p>` +
 		`<p>PATREON</p></td></tr></table>`
 	raw := "Content-Type: text/html; charset=utf-8\r\n\r\n" + html
-	result, err := Extract(strings.NewReader(raw), "您的 Patreon 登录码")
+	result, err := builtin.Extract(strings.NewReader(raw), "", "您的 Patreon 登录码")
 	if err != nil {
 		t.Fatal(err)
 	}

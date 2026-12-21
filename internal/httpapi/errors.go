@@ -55,6 +55,7 @@ func respondFault(c *gin.Context, err error) {
 		"native_target_required", "native_target_unavailable", "credential_required", "config_imap_address_invalid", "config_account_required", "config_language_invalid", "config_retry_count_invalid",
 		"mailbox_password_required_for_change", "bark_key_required_for_change",
 		"config_preview_invalid", "config_bark_endpoint_invalid", "config_webhook_url_invalid", "config_webhook_secret_invalid", "config_delivery_channel_invalid",
+		"code_rules_limit_exceeded", "code_rule_keyword_invalid", "code_rule_sender_invalid", "code_rule_sender_duplicate", "code_rule_shape_invalid",
 		"request_invalid", "scope_invalid", "core_origin_invalid":
 		status = http.StatusBadRequest
 	}
