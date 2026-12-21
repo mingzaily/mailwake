@@ -15,14 +15,7 @@ export function Notifications() {
           <DeliveryEditor />
         </div>
       </Panel>
-      <Panel title={t("ui.code_rules")}>
-        <div className="flex flex-col gap-5 p-4 md:p-5">
-          <p className="text-sm text-muted-foreground">
-            {t("ui.code_rules_description")}
-          </p>
-          <CodeRulesEditor />
-        </div>
-      </Panel>
+      <CodeRulesEditor />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Trash2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import type { CodeMatch, CodeRules, CodeSenderRule } from "@/lib/types";
@@ -9,6 +10,7 @@ import {
   ErrorNotice,
   FormActions,
   LoadingState,
+  Panel,
   SelectField,
   TextAreaField,
   TextField,
@@ -22,7 +24,6 @@ import {
   FieldLegend,
   FieldSet,
 } from "./ui/field";
-import { Separator } from "./ui/separator";
 
 type SenderValues = {
   sender: string;
@@ -31,6 +32,11 @@ type SenderValues = {
 };
 type RuleValues = { keywords: string; senders: SenderValues[] };
 type MessageValues = { sender: string; subject: string; text: string };
+
+// The column header names the fields when the form is wide; narrow rows show their own labels.
+const senderColumns =
+  "@2xl/field-group:grid-cols-[minmax(0,1fr)_12rem_6rem_2.25rem] @2xl/field-group:gap-3 @2xl/field-group:px-3";
+const senderRow = `grid grid-cols-[minmax(0,1fr)_3.5rem_2.25rem] items-start gap-3 p-3 @2xl/field-group:py-2 ${senderColumns} @2xl/field-group:[&_[data-slot=field]>:first-child]:sr-only`;
 
 const queryKey = ["code-rules"];
 const senderPattern = /^\s*(?:[^\s@]*@)?[^\s@.]+(?:\.[^\s@.]+)+\s*$/;
@@ -58,6 +64,7 @@ function rulesPayload(values: RuleValues) {
 }
 
 export function CodeRulesEditor() {
+  const { t } = useI18n();
   // An open form keeps its own draft, so each visit starts from freshly loaded rules.
   const query = useQuery({
     queryKey,
@@ -66,8 +73,18 @@ export function CodeRulesEditor() {
     refetchOnReconnect: false,
     gcTime: 0,
   });
-  if (query.isPending) return <LoadingState />;
-  if (!query.data) return <ErrorNotice error={query.error} />;
+  if (!query.data)
+    return (
+      <Panel title={t("ui.code_rules")}>
+        {query.isPending ? (
+          <LoadingState />
+        ) : (
+          <div className="p-4 md:p-5">
+            <ErrorNotice error={query.error} />
+          </div>
+        )}
+      </Panel>
+    );
   return (
     <CodeRulesForm
       initial={query.data}
@@ -132,104 +149,139 @@ function CodeRulesForm({
     }
   }
   return (
-    <div className="flex flex-col gap-5">
-      <form
-        className="flex flex-col gap-4"
-        noValidate
-        onSubmit={handleSubmit(save)}
-      >
-        <FieldSet disabled={isSubmitting} className="gap-4">
-          <ErrorNotice error={error} reload={() => void reloadRules()} />
-          <FieldGroup>
-            <TextAreaField
-              label={t("ui.code_keywords")}
-              hint={t("ui.code_keywords_hint")}
-              autoComplete="off"
-              spellCheck={false}
-              rows={3}
-              {...register("keywords")}
-            />
-            <FieldSet className="gap-3">
-              <FieldLegend variant="label" className="mb-1">
-                {t("ui.code_senders")}
-              </FieldLegend>
-              <FieldDescription>{t("ui.code_senders_hint")}</FieldDescription>
-              {senders.fields.map((field, index) => (
-                <div
-                  key={field.id}
-                  className="grid grid-cols-1 items-start gap-3 rounded-md border border-border-subtle p-3 md:grid-cols-[minmax(0,1fr)_12rem_6rem_auto]"
-                >
-                  <TextField
-                    label={t("ui.code_sender")}
-                    placeholder="example.com"
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    error={errors.senders?.[index]?.sender?.message}
-                    {...register(`senders.${index}.sender`, {
-                      validate: (value) =>
-                        senderPattern.test(value) ||
-                        t("code_rule_sender_invalid"),
+    <>
+      <Panel title={t("ui.code_rules")}>
+        <form
+          className="flex flex-col gap-5 p-4 md:p-5"
+          noValidate
+          onSubmit={handleSubmit(save)}
+        >
+          <FieldSet disabled={isSubmitting} className="gap-5">
+            <p className="text-sm text-pretty text-muted-foreground">
+              {t("ui.code_rules_description")}
+            </p>
+            <ErrorNotice error={error} reload={() => void reloadRules()} />
+            <FieldGroup>
+              <TextAreaField
+                label={t("ui.code_keywords")}
+                hint={t("ui.code_keywords_hint")}
+                autoComplete="off"
+                spellCheck={false}
+                rows={3}
+                {...register("keywords")}
+              />
+              <FieldSet className="gap-3">
+                <FieldLegend variant="label" className="mb-1">
+                  {t("ui.code_senders")}
+                </FieldLegend>
+                <FieldDescription className="text-pretty">
+                  {t("ui.code_senders_hint")}
+                </FieldDescription>
+                {senders.fields.length > 0 && (
+                  <div className="divide-y divide-border-subtle rounded-md border border-border-subtle">
+                    <div
+                      aria-hidden="true"
+                      className={`hidden bg-muted/50 py-2 text-xs font-medium text-muted-foreground @2xl/field-group:grid ${senderColumns}`}
+                    >
+                      <span>{t("ui.code_sender")}</span>
+                      <span>{t("ui.code_kind")}</span>
+                      <span>{t("ui.code_length")}</span>
+                    </div>
+                    {senders.fields.map((field, index) => {
+                      const ignored =
+                        watch(`senders.${index}.kind`) === "ignore";
+                      return (
+                        <div key={field.id} className={senderRow}>
+                          <div className="col-span-2 @2xl/field-group:col-span-1">
+                            <TextField
+                              label={t("ui.code_sender")}
+                              placeholder="example.com"
+                              autoComplete="off"
+                              autoCapitalize="none"
+                              spellCheck={false}
+                              error={errors.senders?.[index]?.sender?.message}
+                              {...register(`senders.${index}.sender`, {
+                                validate: (value) =>
+                                  senderPattern.test(value) ||
+                                  t("code_rule_sender_invalid"),
+                              })}
+                            />
+                          </div>
+                          <SelectField
+                            label={t("ui.code_kind")}
+                            fieldClassName={
+                              ignored
+                                ? "col-span-3 @2xl/field-group:col-span-1"
+                                : undefined
+                            }
+                            {...register(`senders.${index}.kind`)}
+                          >
+                            <option value="digits">
+                              {t("ui.code_kind_digits")}
+                            </option>
+                            <option value="alphanumeric">
+                              {t("ui.code_kind_alphanumeric")}
+                            </option>
+                            <option value="ignore">
+                              {t("ui.code_kind_ignore")}
+                            </option>
+                          </SelectField>
+                          {!ignored && (
+                            <div className="col-span-2 @2xl/field-group:col-span-1">
+                              <TextField
+                                label={t("ui.code_length")}
+                                type="number"
+                                min={4}
+                                max={12}
+                                error={errors.senders?.[index]?.length?.message}
+                                {...register(`senders.${index}.length`, {
+                                  valueAsNumber: true,
+                                  validate: (value) =>
+                                    (Number.isInteger(value) &&
+                                      value >= 4 &&
+                                      value <= 12) ||
+                                    t("code_rule_shape_invalid"),
+                                })}
+                              />
+                            </div>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="col-start-3 row-start-1 mt-8 text-muted-foreground @2xl/field-group:col-start-4 @2xl/field-group:mt-0"
+                            title={t("ui.remove")}
+                            aria-label={`${t("ui.remove")} ${watch(`senders.${index}.sender`)}`}
+                            onClick={() => senders.remove(index)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                      );
                     })}
-                  />
-                  <SelectField
-                    label={t("ui.code_kind")}
-                    {...register(`senders.${index}.kind`)}
-                  >
-                    <option value="digits">{t("ui.code_kind_digits")}</option>
-                    <option value="alphanumeric">
-                      {t("ui.code_kind_alphanumeric")}
-                    </option>
-                    <option value="ignore">{t("ui.code_kind_ignore")}</option>
-                  </SelectField>
-                  {watch(`senders.${index}.kind`) !== "ignore" && (
-                    <TextField
-                      label={t("ui.code_length")}
-                      type="number"
-                      min={4}
-                      max={12}
-                      error={errors.senders?.[index]?.length?.message}
-                      {...register(`senders.${index}.length`, {
-                        valueAsNumber: true,
-                        validate: (value) =>
-                          (Number.isInteger(value) &&
-                            value >= 4 &&
-                            value <= 12) ||
-                          t("code_rule_shape_invalid"),
-                      })}
-                    />
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="justify-self-end md:col-start-4 md:mt-7"
-                    aria-label={`${t("ui.remove")} ${watch(`senders.${index}.sender`)}`}
-                    onClick={() => senders.remove(index)}
-                  >
-                    {t("ui.remove")}
-                  </Button>
-                </div>
-              ))}
-              <Button
-                type="button"
-                variant="outline"
-                className="self-start"
-                onClick={() =>
-                  senders.append({ sender: "", kind: "digits", length: 6 })
-                }
-              >
-                {t("ui.code_sender_add")}
-              </Button>
-            </FieldSet>
-          </FieldGroup>
-          <FormActions>
-            <BusyButton type="submit" busy={isSubmitting}>
-              {t("ui.save")}
-            </BusyButton>
-          </FormActions>
-        </FieldSet>
-      </form>
-      <Separator className="bg-border-subtle" />
+                  </div>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="self-start"
+                  onClick={() =>
+                    senders.append({ sender: "", kind: "digits", length: 6 })
+                  }
+                >
+                  <Plus data-icon="inline-start" />
+                  {t("ui.code_sender_add")}
+                </Button>
+              </FieldSet>
+            </FieldGroup>
+            <FormActions>
+              <BusyButton type="submit" busy={isSubmitting}>
+                {t("ui.save")}
+              </BusyButton>
+            </FormActions>
+          </FieldSet>
+        </form>
+      </Panel>
       <CodeRulesTest
         draft={async () =>
           (await trigger(undefined, { shouldFocus: true }))
@@ -240,7 +292,7 @@ function CodeRulesForm({
           subscribe({ formState: { values: true }, callback: changed })
         }
       />
-    </div>
+    </>
   );
 }
 
@@ -289,56 +341,60 @@ function CodeRulesTest({
     }
   }
   return (
-    <form noValidate onSubmit={handleSubmit(run)}>
-      <FieldSet disabled={isSubmitting} className="gap-4">
-        <FieldLegend variant="label" className="mb-1">
-          {t("ui.code_test")}
-        </FieldLegend>
-        <FieldDescription>{t("ui.code_test_hint")}</FieldDescription>
-        <ErrorNotice error={error} />
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <TextField
-            label={t("ui.code_test_sender")}
-            placeholder="login@example.com"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            {...register("sender")}
-          />
-          <TextField
-            label={t("ui.subject")}
-            autoComplete="off"
-            {...register("subject")}
-          />
-        </div>
-        <TextAreaField
-          label={t("ui.code_test_text")}
-          autoComplete="off"
-          spellCheck={false}
-          rows={4}
-          className="max-h-60"
-          {...register("text")}
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div role="status" className="min-w-0">
-            {match && (
-              <>
-                {match.code && (
-                  <p className="font-mono text-lg font-semibold">
-                    {match.code}
-                  </p>
-                )}
-                <p className="text-sm text-muted-foreground">
-                  {t(`ui.code_reason_${match.reason}`)}
-                </p>
-              </>
-            )}
+    <Panel title={t("ui.code_test")}>
+      <form className="p-4 md:p-5" noValidate onSubmit={handleSubmit(run)}>
+        <FieldSet disabled={isSubmitting} className="gap-4">
+          <FieldDescription>{t("ui.code_test_hint")}</FieldDescription>
+          <ErrorNotice error={error} />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <TextField
+              label={t("ui.code_test_sender")}
+              placeholder="login@example.com"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              {...register("sender")}
+            />
+            <TextField
+              label={t("ui.subject")}
+              autoComplete="off"
+              {...register("subject")}
+            />
           </div>
-          <BusyButton type="submit" variant="outline" busy={isSubmitting}>
-            {t("ui.code_test_run")}
-          </BusyButton>
-        </div>
-      </FieldSet>
-    </form>
+          <TextAreaField
+            label={t("ui.code_test_text")}
+            autoComplete="off"
+            spellCheck={false}
+            rows={4}
+            className="max-h-60"
+            {...register("text")}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div role="status" className="min-w-0">
+              {match && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  {match.code && (
+                    <span className="rounded-md border px-3 py-1 font-mono text-lg font-semibold tracking-wider">
+                      {match.code}
+                    </span>
+                  )}
+                  <span className="text-sm text-muted-foreground">
+                    {t(`ui.code_reason_${match.reason}`)}
+                  </span>
+                </div>
+              )}
+            </div>
+            <BusyButton
+              type="submit"
+              variant="outline"
+              className="ml-auto"
+              busy={isSubmitting}
+            >
+              {t("ui.code_test_run")}
+            </BusyButton>
+          </div>
+        </FieldSet>
+      </form>
+    </Panel>
   );
 }
